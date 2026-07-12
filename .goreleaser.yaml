@@ -1,0 +1,56 @@
+version: 2
+
+project_name: tfwhy
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - main: .
+    binary: tfwhy
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w
+      - -X github.com/rehomesnap/tfwhy/cmd.Version={{.Version}}
+      - -X github.com/rehomesnap/tfwhy/cmd.Commit={{.ShortCommit}}
+
+archives:
+  - formats: [tar.gz]
+    name_template: "tfwhy_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - README.md
+      - LICENSE
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+
+release:
+  draft: false
+  footer: |
+    ## Install
+
+    ```sh
+    # macOS / Linux
+    curl -fsSL https://raw.githubusercontent.com/rehomesnap/tfwhy/main/install.sh | sh
+
+    # Windows (PowerShell)
+    irm https://raw.githubusercontent.com/rehomesnap/tfwhy/main/install.ps1 | iex
+
+    # Go
+    go install github.com/rehomesnap/tfwhy@latest
+    ```

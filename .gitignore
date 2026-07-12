@@ -1,0 +1,9 @@
+tfwhy
+tfwhy.exe
+dist/
+*.tfplan
+*.tfstate
+*.tfstate.backup
+.terraform/
+examples/demo/*.json
+examples/demo/out/

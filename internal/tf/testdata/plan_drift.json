@@ -1,0 +1,33 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.0",
+  "resource_changes": [],
+  "resource_drift": [
+    {
+      "address": "aws_security_group.web",
+      "mode": "managed",
+      "type": "aws_security_group",
+      "name": "web",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": ["update"],
+        "before": {"description": "web sg", "ingress": [{"from_port": 443}]},
+        "after": {"description": "web sg", "ingress": [{"from_port": 443}, {"from_port": 22}]},
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "aws_db_instance.reports",
+      "mode": "managed",
+      "type": "aws_db_instance",
+      "name": "reports",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": ["delete"],
+        "before": {"identifier": "reports-db"},
+        "after": null,
+        "after_unknown": {}
+      }
+    }
+  ]
+}

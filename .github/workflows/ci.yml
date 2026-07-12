@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build .
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_wrapper: false
+      - name: Build tfwhy
+        run: go build -o tfwhy .
+      - name: E2E against the demo project
+        run: |
+          set -eux
+          cd examples/demo
+          tofu init -input=false
+          tofu plan -input=false -out=tfplan
+          tofu show -json tfplan > plan.json
+          ../../tfwhy explain plan.json --offline -C . | tee explain.out
+          grep -q "will be created" explain.out
+          tofu apply -input=false -auto-approve tfplan
+          rm -f out/app.conf
+          ../../tfwhy drift --offline -C . | tee drift.out
+          grep -q "outside of Terraform" drift.out
+          echo 'Error acquiring the state lock' | ../../tfwhy error - --offline | grep -q "force-unlock"

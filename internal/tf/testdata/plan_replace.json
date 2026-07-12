@@ -1,0 +1,87 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.0",
+  "resource_changes": [
+    {
+      "address": "aws_db_instance.prod_main",
+      "mode": "managed",
+      "type": "aws_db_instance",
+      "name": "prod_main",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "action_reason": "replace_because_cannot_update",
+      "change": {
+        "actions": ["delete", "create"],
+        "before": {"engine_version": "14.7", "instance_class": "db.t3.medium", "allocated_storage": 100},
+        "after": {"engine_version": "16.1", "instance_class": "db.t3.medium", "allocated_storage": 100},
+        "after_unknown": {"id": true},
+        "replace_paths": [["engine_version"]]
+      }
+    },
+    {
+      "address": "aws_instance.web[0]",
+      "mode": "managed",
+      "type": "aws_instance",
+      "name": "web",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": ["update"],
+        "before": {"instance_type": "t3.small", "ami": "ami-123", "tags": {"env": "dev"}},
+        "after": {"instance_type": "t3.large", "ami": "ami-123", "tags": {"env": "dev"}},
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "aws_s3_bucket.logs",
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "logs",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "action_reason": "delete_because_no_resource_config",
+      "change": {
+        "actions": ["delete"],
+        "before": {"bucket": "acme-logs", "force_destroy": false},
+        "after": null,
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "aws_security_group.new",
+      "mode": "managed",
+      "type": "aws_security_group",
+      "name": "new",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {"name": "web-sg"},
+        "after_unknown": {"id": true}
+      }
+    },
+    {
+      "address": "data.aws_ami.ubuntu",
+      "mode": "data",
+      "type": "aws_ami",
+      "name": "ubuntu",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": ["read"],
+        "before": null,
+        "after": {},
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "aws_iam_role.unchanged",
+      "mode": "managed",
+      "type": "aws_iam_role",
+      "name": "unchanged",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": ["no-op"],
+        "before": {"name": "role"},
+        "after": {"name": "role"},
+        "after_unknown": {}
+      }
+    }
+  ]
+}
