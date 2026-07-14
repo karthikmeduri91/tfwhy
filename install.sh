@@ -1,9 +1,9 @@
 #!/bin/sh
 # tfwhy installer for macOS and Linux.
-#   curl -fsSL https://raw.githubusercontent.com/rehomesnap/tfwhy/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/karthikmeduri91/tfwhy/main/install.sh | sh
 set -eu
 
-REPO="rehomesnap/tfwhy"
+REPO="karthikmeduri91/tfwhy"
 INSTALL_DIR="${TFWHY_INSTALL_DIR:-$HOME/.local/bin}"
 
 os=$(uname -s | tr '[:upper:]' '[:lower:]')

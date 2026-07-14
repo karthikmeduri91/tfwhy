@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rehomesnap/tfwhy/internal/tf"
+	"github.com/karthikmeduri91/tfwhy/internal/tf"
 )
 
 func makePlan(n int) (*tf.Plan, []tf.Finding) {

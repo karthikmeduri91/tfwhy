@@ -1,8 +1,8 @@
 # tfwhy installer for Windows.
-#   irm https://raw.githubusercontent.com/rehomesnap/tfwhy/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/karthikmeduri91/tfwhy/main/install.ps1 | iex
 $ErrorActionPreference = 'Stop'
 
-$repo = 'rehomesnap/tfwhy'
+$repo = 'karthikmeduri91/tfwhy'
 $installDir = if ($env:TFWHY_INSTALL_DIR) { $env:TFWHY_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'tfwhy' }
 
 $arch = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'arm64' } else { 'amd64' }

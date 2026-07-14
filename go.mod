@@ -1,4 +1,4 @@
-module github.com/rehomesnap/tfwhy
+module github.com/karthikmeduri91/tfwhy
 
 go 1.24
 

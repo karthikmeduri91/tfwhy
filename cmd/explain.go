@@ -10,11 +10,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/rehomesnap/tfwhy/internal/hclmap"
-	"github.com/rehomesnap/tfwhy/internal/llm"
-	"github.com/rehomesnap/tfwhy/internal/render"
-	"github.com/rehomesnap/tfwhy/internal/retrieve"
-	"github.com/rehomesnap/tfwhy/internal/tf"
+	"github.com/karthikmeduri91/tfwhy/internal/hclmap"
+	"github.com/karthikmeduri91/tfwhy/internal/llm"
+	"github.com/karthikmeduri91/tfwhy/internal/render"
+	"github.com/karthikmeduri91/tfwhy/internal/retrieve"
+	"github.com/karthikmeduri91/tfwhy/internal/tf"
 )
 
 const contextBudgetBytes = 48 * 1024

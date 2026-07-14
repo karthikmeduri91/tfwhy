@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/rehomesnap/tfwhy/internal/tf"
+	"github.com/karthikmeduri91/tfwhy/internal/tf"
 )
 
 // Renderer writes styled output.

@@ -9,10 +9,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/rehomesnap/tfwhy/internal/decode"
-	"github.com/rehomesnap/tfwhy/internal/hclmap"
-	"github.com/rehomesnap/tfwhy/internal/retrieve"
-	"github.com/rehomesnap/tfwhy/internal/tf"
+	"github.com/karthikmeduri91/tfwhy/internal/decode"
+	"github.com/karthikmeduri91/tfwhy/internal/hclmap"
+	"github.com/karthikmeduri91/tfwhy/internal/retrieve"
+	"github.com/karthikmeduri91/tfwhy/internal/tf"
 )
 
 var mcpCmd = &cobra.Command{

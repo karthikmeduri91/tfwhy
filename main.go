@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"github.com/rehomesnap/tfwhy/cmd"
+	"github.com/karthikmeduri91/tfwhy/cmd"
 )
 
 func main() {

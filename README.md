@@ -2,6 +2,11 @@
 
 **Your Terraform plan, explained — before it ruins your day.**
 
+[![CI](https://github.com/karthikmeduri91/tfwhy/actions/workflows/ci.yml/badge.svg)](https://github.com/karthikmeduri91/tfwhy/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/karthikmeduri91/tfwhy?sort=semver)](https://github.com/karthikmeduri91/tfwhy/releases/latest)
+[![Go Report Card](https://goreportcard.com/badge/github.com/karthikmeduri91/tfwhy)](https://goreportcard.com/report/github.com/karthikmeduri91/tfwhy)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 `tfwhy` reads Terraform/OpenTofu plans, drift, and error output and tells you in plain English **what will actually happen and why**: which resource gets destroyed, which attribute forced the replacement, what changed behind Terraform's back, and what a cryptic error really means.
 
 - 🔒 **Local & private** — single binary, no telemetry, nothing leaves your machine unless *you* configure an LLM key
@@ -34,68 +39,141 @@ Add `lifecycle { prevent_destroy = true }` to this resource so a plan like
 this can never apply silently.
 ```
 
+## Table of contents
+
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Commands](#commands)
+  - [`tfwhy explain` — plan explainer](#tfwhy-explain--plan-explainer)
+  - [`tfwhy drift` — drift narrator](#tfwhy-drift--drift-narrator)
+  - [`tfwhy error` — error decoder](#tfwhy-error--error-decoder)
+  - [`tfwhy mcp` — MCP server](#tfwhy-mcp--mcp-server-for-claude-code--cursor)
+- [LLM configuration](#llm-configuration)
+- [Try it without cloud credentials](#try-it-without-cloud-credentials)
+- [CI usage](#ci-usage)
+- [How it works](#how-it-works)
+- [FAQ](#faq)
+
 ## Install
 
 **macOS / Linux** (one line):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/rehomesnap/tfwhy/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/karthikmeduri91/tfwhy/main/install.sh | sh
 ```
 
 **Windows** (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/rehomesnap/tfwhy/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/karthikmeduri91/tfwhy/main/install.ps1 | iex
 ```
 
 **Go:**
 
 ```sh
-go install github.com/rehomesnap/tfwhy@latest
+go install github.com/karthikmeduri91/tfwhy@latest
 ```
 
-## Usage
+Or grab a binary from [Releases](https://github.com/karthikmeduri91/tfwhy/releases/latest) (Linux/macOS/Windows, amd64/arm64). The install scripts verify SHA-256 checksums.
 
-### Explain a plan
+## Quick start
 
 ```sh
-tfwhy explain                        # runs plan in the current dir and explains it
-tfwhy explain tfplan                 # explain a saved binary plan file
-terraform show -json tfplan | tfwhy explain -
-tfwhy explain --json                 # machine-readable output for CI
+cd your-terraform-project
+
+tfwhy explain          # runs `plan` for you and explains the result
+tfwhy drift            # what changed outside terraform since last apply?
+terraform apply 2>&1 | tfwhy error -   # a failed run, decoded
 ```
 
-### Narrate drift
+That's it. No config file, no account, no setup. If `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` is set (or Ollama is running) you also get a narrative explanation; otherwise you get the offline risk engine, which is already the useful half.
 
-What changed *outside* of Terraform since the last apply:
+## Commands
+
+### `tfwhy explain` — plan explainer
+
+Explains what a plan will do, ranked by how much it can hurt you.
 
 ```sh
-tfwhy drift
+tfwhy explain                        # run plan in the current dir and explain it
+tfwhy explain tfplan                 # a saved binary plan file (needs terraform/tofu on PATH)
+tfwhy explain plan.json              # output of `terraform show -json tfplan`
+terraform show -json tfplan | tfwhy explain -    # via stdin
+terraform plan -json | tfwhy explain -           # the streaming log format works too
+tfwhy explain -C infra/prod          # different project directory
+```
+
+What the risk engine flags, with zero LLM involvement:
+
+| Signal | Example |
+|---|---|
+| Destroys and replacements | `[HIGH] aws_instance.web will be REPLACED (destroy then create)` |
+| **Which attribute forced a replacement** (from `replace_paths`) | `Forced by attribute(s): engine_version` |
+| Stateful resources (databases, buckets, volumes, queues, KMS keys, DNS zones…) | escalated to `[CRITICAL] — stateful resource, possible data loss` |
+| Production-smelling addresses (`prod`, `production`, `live`) | escalated to `[CRITICAL] — address suggests PRODUCTION` |
+| Terraform's `action_reason` codes, translated | `the resource block was removed from your configuration — did you mean to use a moved block?` |
+| Changed attributes on in-place updates | `Changing: instance_type` |
+| The HCL block behind every finding | `↳ main.tf:12` |
+
+Flags: `--offline` (never touch the network), `--json` (machine-readable findings for CI), `--provider`/`--model` (LLM override), `--no-color`.
+
+### `tfwhy drift` — drift narrator
+
+Answers "what changed *outside* of Terraform?" — the silent killer that only surfaces when a plan suddenly wants to change things nobody touched.
+
+```sh
+tfwhy drift                # runs `plan -refresh-only` for you and narrates the drift
 ```
 
 ```
-[CRITICAL] aws_db_instance.reports was DELETED outside of Terraform
+tfwhy · drift report
+
+[CRITICAL] aws_sqs_queue.jobs was DELETED outside of Terraform
     The real object no longer exists. The next apply will recreate it (or error if it can't).
+    ↳ main.tf:37
 [MEDIUM] aws_security_group.web was modified outside of Terraform
-    Drifted attributes: ingress
+    Drifted attributes: ingress, tags
+    ↳ main.tf:42
 ```
 
-### Decode an error
+With an LLM configured, tfwhy also explains the likely cause of each drift (console edit, other automation, provider default change) and whether to accept it (`ignore_changes`, update the config) or revert it (apply).
+
+### `tfwhy error` — error decoder
+
+Terraform errors often point at a line that is a *symptom*, not the cause. `tfwhy error` matches the output against a database of 17 failure signatures and explains the real cause and the fix — offline.
 
 ```sh
 terraform apply 2>&1 | tfwhy error -
-tfwhy error crash.log
+tofu plan 2>&1 | tfwhy error -
+tfwhy error ci-failure.log
 ```
 
-The offline signature database recognizes 17 classes of failure (state locks, expired credentials, dependency cycles, provider checksum mismatches, "already exists", stale plans, for_each-unknown, quotas, …) and explains the *real* cause — which is often not the line the error points at. With an LLM configured it also handles errors it has never seen.
+```
+── expired / invalid cloud credentials ─────────────────────
 
-### Use from Claude Code / Cursor (MCP)
+Cause: The cloud provider rejected your credentials. The HCL pointed at in the
+       error is usually fine — the session token behind it has expired.
+Fix:   Re-authenticate (e.g. `aws sso login`, `az login`) or check
+       AWS_PROFILE/ARM_*/GOOGLE_* in the shell running terraform.
+```
+
+Recognized offline: state locks, expired/invalid credentials, dependency cycles, provider checksum mismatches, "resource already exists", stale saved plans, `for_each`-on-unknown-values, invalid index, unsupported arguments (provider version skew), backend migration, quota/rate limits, module download failures, state-version conflicts, provider-produced-inconsistent-plan, timeouts, and more. With an LLM configured, errors that match nothing still get a full root-cause analysis.
+
+### `tfwhy mcp` — MCP server for Claude Code / Cursor
+
+The same engine, as a [Model Context Protocol](https://modelcontextprotocol.io) server over stdio:
 
 ```sh
+# Claude Code
 claude mcp add tfwhy -- tfwhy mcp
 ```
 
-This exposes `explain_plan`, `analyze_drift`, and `decode_error` as tools. tfwhy does the structured analysis locally; your AI client does the narration.
+```jsonc
+// Cursor / other MCP clients (mcp.json)
+{ "mcpServers": { "tfwhy": { "command": "tfwhy", "args": ["mcp"] } } }
+```
+
+Exposes three tools — `explain_plan`, `analyze_drift`, `decode_error`. tfwhy does the structured analysis locally (risk ranking, replace-attribution, HCL mapping); your AI client does the narration with the model you already pay for. Example: *"run terraform plan and use tfwhy to tell me if it's safe to apply."*
 
 ## LLM configuration
 
@@ -108,47 +186,91 @@ tfwhy auto-detects in this order — first match wins:
 | Ollama (local) | run `ollama serve` | `qwen2.5-coder:7b` |
 | None | *(nothing configured)* | offline risk engine only |
 
-Override with `--provider`, `--model` (or `TFWHY_MODEL`), and `ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` / `OLLAMA_HOST` for proxies and compatible APIs. `--offline` guarantees no network call is ever made.
+Overrides:
+
+```sh
+tfwhy explain --provider ollama --model llama3.1:8b
+tfwhy explain --provider anthropic --model claude-opus-4-8
+TFWHY_MODEL=gpt-4o tfwhy explain --provider openai
+tfwhy explain --offline        # guarantee: zero network calls
+```
+
+`ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` / `OLLAMA_HOST` are honored for proxies and API-compatible gateways. Only the pre-analyzed evidence (relevant changes, diffs, matching HCL blocks — capped at ~48 KB) is ever sent, never your whole state or config.
+
+## Try it without cloud credentials
+
+**No account of any kind** — [examples/demo](examples/demo) uses only the `local` and `random` providers:
+
+```sh
+cd examples/demo
+tofu init && tofu plan -out=tfplan
+tfwhy explain tfplan
+# now change `length = 2` to `3` in main.tf, plan again, and watch tfwhy
+# explain the forced replacement cascade
+```
+
+**Real AWS resource types, still no account** — [examples/floci](examples/floci) and [examples/localstack](examples/localstack) run against a local AWS emulator ([Floci](https://github.com/floci-io/floci) or [LocalStack](https://github.com/localstack/localstack)):
+
+```sh
+docker run -d --name floci -p 4566:4566 floci/floci:latest   # or localstack/localstack:4.5
+cd examples/floci
+tofu init && tofu apply -auto-approve
+
+# sabotage your own infra behind terraform's back:
+aws --endpoint-url http://localhost:4566 sqs delete-queue \
+    --queue-url http://localhost:4566/000000000000/tfwhy-jobs
+
+tfwhy drift
+# [CRITICAL] aws_sqs_queue.jobs was DELETED outside of Terraform
+```
+
+## CI usage
+
+`--json` emits structured findings; fail the pipeline on anything critical:
+
+```yaml
+- name: Explain plan and block critical changes
+  run: |
+    terraform show -json tfplan > plan.json
+    tfwhy explain plan.json --offline --json > findings.json
+    jq -e '[.findings[] | select(.severity=="CRITICAL")] | length == 0' findings.json \
+      || { echo "::error::plan contains CRITICAL changes"; exit 1; }
+```
+
+`tfwhy explain --offline` in CI is deterministic, needs no API key, and adds ~no latency.
 
 ## How it works
 
 No embeddings, no vector database. Plans are already structured, so tfwhy uses **vectorless retrieval**:
 
 1. Parse `terraform show -json` output into a change tree
-2. Run an offline **risk engine**: normalize actions, extract `replace_paths` (which attribute forced a replacement), translate `action_reason` codes, flag stateful resource types (databases, buckets, volumes…) and production-smelling addresses
-3. Map each finding back to the **HCL block** that declares it (file:line)
+2. Run the offline **risk engine**: normalize actions, extract `replace_paths` (which attribute forced a replacement), translate `action_reason` codes, flag stateful resource types and production-smelling addresses
+3. Map each finding back to the **HCL block** that declares it (file:line), including one level of local modules
 4. Pack only the highest-risk nodes plus their evidence into a token budget and hand it to your LLM for the narrative
 
 Everything except step 4 works with no LLM at all.
 
-## Try it without cloud credentials
+## FAQ
 
-```sh
-cd examples/demo
-tofu init && tofu plan -out=tfplan
-tfwhy explain tfplan
-```
+**Does it work with OpenTofu?** Yes, first-class. tfwhy auto-detects `terraform` or `tofu` on PATH (and prefers whichever initialized the project). Force one with `--binary tofu`.
 
-The demo uses only the `local` and `random` providers — no account needed.
+**Does my state/config get sent to an LLM?** Only if you configure one, and then only the pre-analyzed evidence for changed resources. `--offline` never opens a network connection. There is no telemetry of any kind.
 
-Want real AWS resource types? [examples/floci](examples/floci) and [examples/localstack](examples/localstack) run the same flows against a local AWS emulator — [Floci](https://github.com/floci-io/floci) or [LocalStack](https://github.com/localstack/localstack):
+**Windows?** Fully supported — including UTF-16/BOM output from PowerShell redirects, which tfwhy handles automatically.
 
-```sh
-docker run -d --name floci -p 4566:4566 floci/floci:latest   # or localstack/localstack:4.5
-cd examples/floci && tofu init && tofu apply -auto-approve
-# now delete a queue / retag the bucket behind terraform's back, then:
-tfwhy drift
-```
+**How is this different from `terraform plan` output?** Plan output tells you *what*; tfwhy tells you *why it matters*: which attribute forced the replacement, that the resource being replaced holds data, that the delete is happening because you removed a block and probably wanted `moved {}`, and what to change before applying.
 
 ## Development
 
 ```sh
-go test ./...
+go test ./...          # unit tests (plan parsing, risk engine, HCL mapping, MCP, LLM mocks)
 go build -o tfwhy .
 ```
 
-Releases are built by GoReleaser from tags (`git tag v0.1.0 && git push --tags`).
+Releases are built by GoReleaser: `git tag v0.1.0 && git push --tags`.
+
+Contributions welcome — especially new error signatures ([internal/decode/errors.go](internal/decode/errors.go)) and stateful-type patterns ([internal/tf/risk.go](internal/tf/risk.go)).
 
 ## License
 
-Apache-2.0
+[Apache-2.0](LICENSE)

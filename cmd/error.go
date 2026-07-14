@@ -9,9 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/rehomesnap/tfwhy/internal/decode"
-	"github.com/rehomesnap/tfwhy/internal/llm"
-	"github.com/rehomesnap/tfwhy/internal/render"
+	"github.com/karthikmeduri91/tfwhy/internal/decode"
+	"github.com/karthikmeduri91/tfwhy/internal/llm"
+	"github.com/karthikmeduri91/tfwhy/internal/render"
 )
 
 var errorCmd = &cobra.Command{

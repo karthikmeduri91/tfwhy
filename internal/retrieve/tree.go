@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rehomesnap/tfwhy/internal/hclmap"
-	"github.com/rehomesnap/tfwhy/internal/tf"
+	"github.com/karthikmeduri91/tfwhy/internal/hclmap"
+	"github.com/karthikmeduri91/tfwhy/internal/tf"
 )
 
 // Node is one packed context node: a finding plus its evidence.
