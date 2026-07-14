@@ -131,6 +131,15 @@ tfwhy explain tfplan
 
 The demo uses only the `local` and `random` providers — no account needed.
 
+Want real AWS resource types? [examples/localstack](examples/localstack) runs the same flows against [LocalStack](https://github.com/localstack/localstack):
+
+```sh
+docker run -d --name localstack -p 4566:4566 localstack/localstack:4.5
+cd examples/localstack && tofu init && tofu apply -auto-approve
+# now delete a queue / retag the bucket behind terraform's back, then:
+tfwhy drift
+```
+
 ## Development
 
 ```sh
