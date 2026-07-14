@@ -22,10 +22,10 @@ $tmp = Join-Path $env:TEMP "tfwhy-install-$(Get-Random)"
 New-Item -ItemType Directory -Path $tmp -Force | Out-Null
 try {
     $zipPath = Join-Path $tmp $zipName
-    Invoke-WebRequest -Uri $url -OutFile $zipPath
+    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zipPath
 
     # Verify checksum
-    $sums = (Invoke-WebRequest "https://github.com/$repo/releases/download/$version/checksums.txt").Content
+    $sums = (Invoke-WebRequest -UseBasicParsing "https://github.com/$repo/releases/download/$version/checksums.txt").Content
     $expected = ($sums -split "`n" | Where-Object { $_ -match [regex]::Escape($zipName) }) -split '\s+' | Select-Object -First 1
     $actual = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLower()
     if ($expected -and $expected.ToLower() -ne $actual) {
