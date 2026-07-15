@@ -71,6 +71,17 @@ func TestMCPDecodeError(t *testing.T) {
 	}
 }
 
+func TestMCPRejectsErroredPlan(t *testing.T) {
+	errored := `{"format_version":"1.2","errored":true,"resource_changes":[]}`
+	result := callTool(t, "explain_plan", map[string]string{"plan_json": errored})
+	if isErr, _ := result["isError"].(bool); !isErr {
+		t.Fatal("errored plan must return isError, not a normal summary")
+	}
+	if !strings.Contains(resultText(t, result), "ERRORED") {
+		t.Error("error text should say the plan errored")
+	}
+}
+
 func TestMCPBadInputs(t *testing.T) {
 	result := callTool(t, "explain_plan", map[string]string{"plan_json": "not json"})
 	if isErr, _ := result["isError"].(bool); !isErr {

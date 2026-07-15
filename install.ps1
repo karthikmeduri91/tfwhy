@@ -27,8 +27,11 @@ try {
     # Verify checksum
     $sums = (Invoke-WebRequest -UseBasicParsing "https://github.com/$repo/releases/download/$version/checksums.txt").Content
     $expected = ($sums -split "`n" | Where-Object { $_ -match [regex]::Escape($zipName) }) -split '\s+' | Select-Object -First 1
+    if (-not $expected) {
+        throw "no checksum entry found for $zipName in checksums.txt — refusing to install unverified binary"
+    }
     $actual = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLower()
-    if ($expected -and $expected.ToLower() -ne $actual) {
+    if ($expected.ToLower() -ne $actual) {
         throw "checksum mismatch: expected $expected, got $actual"
     }
 

@@ -15,13 +15,14 @@ var (
 )
 
 var (
-	flagProvider string
-	flagModel    string
-	flagBinary   string
-	flagChdir    string
-	flagNoColor  bool
-	flagOffline  bool
-	flagJSON     bool
+	flagProvider    string
+	flagModel       string
+	flagBinary      string
+	flagChdir       string
+	flagNoColor     bool
+	flagOffline     bool
+	flagJSON        bool
+	flagLockTimeout string
 )
 
 var rootCmd = &cobra.Command{
@@ -59,8 +60,9 @@ func init() {
 	pf.StringVar(&flagBinary, "binary", "", "terraform/tofu binary to use (default: auto-detect)")
 	pf.StringVarP(&flagChdir, "chdir", "C", ".", "terraform project directory")
 	pf.BoolVar(&flagNoColor, "no-color", false, "disable colored output")
-	pf.BoolVar(&flagOffline, "offline", false, "skip the LLM entirely; risk engine only")
+	pf.BoolVar(&flagOffline, "offline", false, "no LLM, and refuse to run `terraform plan` (which would contact your backend/providers); tfwhy itself makes zero network calls")
 	pf.BoolVar(&flagJSON, "json", false, "emit machine-readable JSON instead of styled text")
+	pf.StringVar(&flagLockTimeout, "lock-timeout", "", "passed to terraform as -lock-timeout when tfwhy runs plan (e.g. 30s)")
 
 	rootCmd.AddCommand(explainCmd, driftCmd, errorCmd, mcpCmd, versionCmd)
 }

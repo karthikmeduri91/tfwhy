@@ -74,6 +74,34 @@ module "network" {
 	}
 }
 
+func TestAmbiguousBlocksReturnNoMatch(t *testing.T) {
+	dir := t.TempDir()
+	// The same type.name in two different local modules: Lookup must
+	// refuse to guess which one a module-prefixed address refers to.
+	writeFile(t, filepath.Join(dir, "modules", "a", "main.tf"), `resource "aws_instance" "web" {
+  instance_type = "t3.small"
+}
+`)
+	writeFile(t, filepath.Join(dir, "modules", "b", "main.tf"), `resource "aws_instance" "web" {
+  instance_type = "t3.large"
+}
+`)
+	writeFile(t, filepath.Join(dir, "main.tf"), `resource "aws_iam_role" "unique" {
+  name = "r"
+}
+`)
+	idx, err := BuildIndex(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := idx.Lookup("module.a.aws_instance.web"); ok {
+		t.Error("ambiguous lookup must return no match, not a guess")
+	}
+	if _, ok := idx.Lookup("aws_iam_role.unique"); !ok {
+		t.Error("unambiguous lookup should still work")
+	}
+}
+
 func TestBuildIndexToleratesBrokenFiles(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "broken.tf"), `resource "aws_x" "y" { unterminated = "`)

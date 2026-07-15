@@ -65,6 +65,76 @@ func TestBuildRespectsBudget(t *testing.T) {
 	}
 }
 
+func TestSensitiveValuesNeverReachPrompt(t *testing.T) {
+	p := &tf.Plan{FormatVersion: "1.2", ResourceChanges: []tf.ResourceChange{{
+		Address: "aws_db_instance.main", Mode: "managed", Type: "aws_db_instance",
+		Change: &tf.Change{
+			Actions:         []string{"update"},
+			Before:          json.RawMessage(`{"password":"OLD_SECRET_123","instance_class":"db.t3.small"}`),
+			After:           json.RawMessage(`{"password":"NEW_SECRET_456","instance_class":"db.t3.large"}`),
+			BeforeSensitive: json.RawMessage(`{"password":true}`),
+			AfterSensitive:  json.RawMessage(`{"password":true}`),
+		},
+	}}}
+	ctx := Build(p, tf.Analyze(p), nil, 64*1024)
+	prompt := ctx.RenderPrompt()
+	for _, secret := range []string{"OLD_SECRET_123", "NEW_SECRET_456"} {
+		if strings.Contains(prompt, secret) {
+			t.Fatalf("SENSITIVE VALUE LEAKED into prompt: %s\n%s", secret, prompt)
+		}
+	}
+	if !strings.Contains(prompt, "(sensitive value redacted)") {
+		t.Errorf("prompt should mark redaction:\n%s", prompt)
+	}
+	if !strings.Contains(prompt, "db.t3.large") {
+		t.Errorf("non-sensitive values should survive:\n%s", prompt)
+	}
+}
+
+func TestSecretLikeKeyRedactedWithoutMask(t *testing.T) {
+	// Provider forgot to mark it sensitive; the key name alone triggers redaction.
+	p := &tf.Plan{FormatVersion: "1.2", ResourceChanges: []tf.ResourceChange{{
+		Address: "helm_release.app", Mode: "managed", Type: "helm_release",
+		Change: &tf.Change{
+			Actions: []string{"update"},
+			Before:  json.RawMessage(`{"api_key":"UNMASKED_SECRET_789"}`),
+			After:   json.RawMessage(`{"api_key":"UNMASKED_SECRET_000"}`),
+		},
+	}}}
+	prompt := Build(p, tf.Analyze(p), nil, 64*1024).RenderPrompt()
+	if strings.Contains(prompt, "UNMASKED_SECRET") {
+		t.Fatalf("secret-like key leaked without mask:\n%s", prompt)
+	}
+}
+
+func TestRedactHCL(t *testing.T) {
+	src := `resource "aws_db_instance" "x" {
+  password        = "hunter2"
+  master_password = var.db_pass
+  api_key         = "abc123"
+  instance_class  = "db.t3.small"
+}`
+	got := RedactHCL(src)
+	for _, leak := range []string{"hunter2", "abc123", "var.db_pass"} {
+		if strings.Contains(got, leak) {
+			t.Errorf("RedactHCL leaked %q:\n%s", leak, got)
+		}
+	}
+	if !strings.Contains(got, `instance_class  = "db.t3.small"`) {
+		t.Errorf("non-secret attribute mangled:\n%s", got)
+	}
+}
+
+func TestWarningsInPrompt(t *testing.T) {
+	f := false
+	p, findings := makePlan(1)
+	p.Complete = &f
+	prompt := Build(p, findings, nil, 64*1024).RenderPrompt()
+	if !strings.Contains(prompt, "WARNING") || !strings.Contains(prompt, "INCOMPLETE") {
+		t.Errorf("incomplete-plan warning missing from prompt:\n%s", prompt)
+	}
+}
+
 func TestCompactValueTruncatesLongValues(t *testing.T) {
 	long := json.RawMessage(`"` + strings.Repeat("a", 1000) + `"`)
 	got := compactValue(long)

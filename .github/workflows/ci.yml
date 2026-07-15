@@ -43,6 +43,13 @@ jobs:
           grep -q "will be created" explain.out
           tofu apply -input=false -auto-approve tfplan
           rm -f out/app.conf
-          ../../tfwhy drift --offline -C . | tee drift.out
+          tofu plan -refresh-only -input=false -out=drift.tfplan
+          tofu show -json drift.tfplan > drift.json
+          ../../tfwhy drift drift.json --offline -C . | tee drift.out
           grep -q "outside of Terraform" drift.out
           echo 'Error acquiring the state lock' | ../../tfwhy error - --offline | grep -q "force-unlock"
+          # fail-closed checks
+          ! echo '{"format_version":"1.2","errored":true,"resource_changes":[]}' | ../../tfwhy explain - --offline
+          ! echo '{"format_version":"2.0","resource_changes":[{"address":"a.b","change":{"actions":["create"]}}]}' | ../../tfwhy explain - --offline
+          # strict --offline refuses to run terraform plan itself
+          ! ../../tfwhy explain --offline -C . < /dev/null

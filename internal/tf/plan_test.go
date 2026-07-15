@@ -3,6 +3,7 @@ package tf
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -179,6 +180,98 @@ func TestAnalyzeDrift(t *testing.T) {
 	if len(findings[1].ChangedKeys) != 1 || findings[1].ChangedKeys[0] != "ingress" {
 		t.Errorf("drifted keys = %v", findings[1].ChangedKeys)
 	}
+}
+
+func TestUnsupportedFormatVersionRejected(t *testing.T) {
+	input := `{"format_version":"2.0","resource_changes":[{"address":"a.b","mode":"managed","type":"a","name":"b","change":{"actions":["create"]}}]}`
+	if _, err := ParsePlan([]byte(input)); err == nil {
+		t.Fatal("format_version 2.0 must be rejected")
+	}
+}
+
+func TestStatusWarnings(t *testing.T) {
+	f := false
+	if w := (&Plan{Complete: &f}).StatusWarnings(); len(w) != 1 {
+		t.Errorf("complete=false warnings = %v", w)
+	}
+	if w := (&Plan{Applyable: &f}).StatusWarnings(); len(w) != 1 {
+		t.Errorf("applyable=false warnings = %v", w)
+	}
+	if w := (&Plan{}).StatusWarnings(); len(w) != 0 {
+		t.Errorf("absent fields must not warn: %v", w)
+	}
+}
+
+func TestSensitiveTopLevelKeys(t *testing.T) {
+	c := &Change{
+		BeforeSensitive: []byte(`{"password":true,"name":false}`),
+		AfterSensitive:  []byte(`{"credentials":{"inner":true},"tags":false}`),
+	}
+	keys := c.SensitiveTopLevelKeys()
+	if !keys["password"] || !keys["credentials"] {
+		t.Errorf("keys = %v, want password and credentials", keys)
+	}
+	if keys["name"] || keys["tags"] {
+		t.Errorf("false-masked keys marked sensitive: %v", keys)
+	}
+	if len((&Change{BeforeSensitive: []byte(`false`)}).SensitiveTopLevelKeys()) != 0 {
+		t.Error("scalar false mask must yield no keys")
+	}
+}
+
+func TestSecretLikeKey(t *testing.T) {
+	for _, k := range []string{"password", "master_password", "api_key", "client_secret", "user_data", "connection_string"} {
+		if !SecretLikeKey(k) {
+			t.Errorf("SecretLikeKey(%s) = false", k)
+		}
+	}
+	for _, k := range []string{"instance_type", "tags", "engine_version"} {
+		if SecretLikeKey(k) {
+			t.Errorf("SecretLikeKey(%s) = true", k)
+		}
+	}
+}
+
+func TestLooksProdSegments(t *testing.T) {
+	prod := []string{"aws_db_instance.prod_main", "module.production.aws_s3_bucket.x", "aws_instance.live-web"}
+	for _, a := range prod {
+		if !looksProd(a) {
+			t.Errorf("looksProd(%s) = false", a)
+		}
+	}
+	notProd := []string{"aws_s3_bucket.product_catalog", "aws_sqs_queue.delivery_queue", "aws_instance.reproduce_bug"}
+	for _, a := range notProd {
+		if looksProd(a) {
+			t.Errorf("looksProd(%s) = true (substring false positive)", a)
+		}
+	}
+}
+
+func TestUpdateEscalations(t *testing.T) {
+	p := &Plan{FormatVersion: "1.2", ResourceChanges: []ResourceChange{{
+		Address: "aws_db_instance.x", Mode: "managed", Type: "aws_db_instance",
+		Change: &Change{
+			Actions: []string{"update"},
+			Before:  []byte(`{"deletion_protection":true,"publicly_accessible":false}`),
+			After:   []byte(`{"deletion_protection":false,"publicly_accessible":true}`),
+		},
+	}}}
+	findings := Analyze(p)
+	if len(findings) != 1 {
+		t.Fatalf("findings = %d", len(findings))
+	}
+	if findings[0].Severity != SeverityHigh {
+		t.Errorf("risky update severity = %s, want HIGH", findings[0].Severity)
+	}
+	for _, want := range []string{"deletion protection", "PUBLICLY ACCESSIBLE"} {
+		if !containsStr(findings[0].Title, want) {
+			t.Errorf("title missing %q: %s", want, findings[0].Title)
+		}
+	}
+}
+
+func containsStr(h, n string) bool {
+	return len(h) >= len(n) && strings.Contains(h, n)
 }
 
 func TestStatefulType(t *testing.T) {

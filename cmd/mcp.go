@@ -185,6 +185,9 @@ func handleToolCall(params json.RawMessage) (map[string]any, *rpcError) {
 		if err != nil {
 			return toolError(err.Error()), nil
 		}
+		if plan.Errored {
+			return toolError("this plan ERRORED: its contents do not reflect what an apply would do. Do not summarize it as applyable changes — fix the underlying error first (decode_error can help)."), nil
+		}
 		var findings []tf.Finding
 		if call.Name == "analyze_drift" {
 			findings = tf.AnalyzeDrift(plan)
@@ -212,7 +215,11 @@ func handleToolCall(params json.RawMessage) (map[string]any, *rpcError) {
 			sb.WriteString("No known error signature matched. Extracted diagnostics for analysis:\n\n")
 		}
 		for _, m := range matches {
-			fmt.Fprintf(&sb, "## Matched signature: %s\nCause: %s\nFix: %s\n\n", m.Pattern, m.Cause, m.Fix)
+			confidence := "high"
+			if m.Broad {
+				confidence = "medium (broad signature — verify against the diagnostics)"
+			}
+			fmt.Fprintf(&sb, "## Matched signature: %s\nConfidence: %s\nCause: %s\nFix: %s\n\n", m.Pattern, confidence, m.Cause, m.Fix)
 		}
 		sb.WriteString("## Extracted diagnostics\n" + diagnostics)
 		return toolText(sb.String()), nil

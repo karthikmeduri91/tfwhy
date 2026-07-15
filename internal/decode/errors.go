@@ -14,6 +14,9 @@ type Explanation struct {
 	Pattern string // human name of the matched signature
 	Cause   string
 	Fix     string
+	// Broad marks signatures whose pattern can also match unrelated
+	// failures; presented as "likely" rather than certain.
+	Broad bool
 }
 
 type rule struct {
@@ -21,6 +24,17 @@ type rule struct {
 	re   *regexp.Regexp
 	cause,
 	fix string
+	broad bool
+}
+
+// broadRules lists signatures whose regexes are wide enough to
+// misdiagnose; their explanations carry a confidence caveat.
+var broadRules = map[string]bool{
+	"resource already exists":       true,
+	"timeout waiting for resource":  true,
+	"quota / limit exceeded":        true,
+	"invalid index / element count": true,
+	"invalid for_each argument":     true,
 }
 
 var rules = []rule{
@@ -140,7 +154,7 @@ func Decode(text string) []Explanation {
 	var out []Explanation
 	for _, r := range rules {
 		if r.re.MatchString(text) {
-			out = append(out, Explanation{Pattern: r.name, Cause: r.cause, Fix: r.fix})
+			out = append(out, Explanation{Pattern: r.name, Cause: r.cause, Fix: r.fix, Broad: broadRules[r.name]})
 		}
 	}
 	return out

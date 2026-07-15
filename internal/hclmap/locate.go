@@ -23,9 +23,14 @@ type Block struct {
 	Source   string // raw HCL source of the block
 }
 
-// Index holds all blocks found in a directory of .tf files.
+// Index holds all blocks found in a directory of .tf files. When the
+// same type.name is declared in more than one directory (e.g. two
+// local modules), the key is ambiguous: Lookup refuses to guess and
+// returns no match, because pointing at the wrong module's HCL is
+// worse than pointing at nothing.
 type Index struct {
-	blocks map[string]Block
+	blocks    map[string]Block
+	ambiguous map[string]bool
 }
 
 // indexKey strips module paths and instance keys from a full resource
@@ -46,7 +51,7 @@ func indexKey(address string) string {
 // a local modules/ subtree) and records resource/data/module blocks.
 // Parse errors are tolerated: files that fail to parse are skipped.
 func BuildIndex(dir string) (*Index, error) {
-	idx := &Index{blocks: map[string]Block{}}
+	idx := &Index{blocks: map[string]Block{}, ambiguous: map[string]bool{}}
 	dirs := []string{dir}
 	// include local modules one level deep (common layout: ./modules/<x>)
 	entries, _ := os.ReadDir(filepath.Join(dir, "modules"))
@@ -109,6 +114,9 @@ func (idx *Index) addFile(path string) {
 		if end > len(lines) {
 			end = len(lines)
 		}
+		if prev, exists := idx.blocks[key]; exists && filepath.Dir(prev.File) != filepath.Dir(path) {
+			idx.ambiguous[key] = true
+		}
 		idx.blocks[key] = Block{
 			Address: key,
 			File:    path,
@@ -120,8 +128,14 @@ func (idx *Index) addFile(path string) {
 }
 
 // Lookup finds the block declaring the given full resource address.
+// Ambiguous keys (same type.name in multiple directories) return no
+// match rather than a possibly wrong block.
 func (idx *Index) Lookup(address string) (Block, bool) {
-	b, ok := idx.blocks[indexKey(address)]
+	key := indexKey(address)
+	if idx.ambiguous[key] {
+		return Block{}, false
+	}
+	b, ok := idx.blocks[key]
 	return b, ok
 }
 

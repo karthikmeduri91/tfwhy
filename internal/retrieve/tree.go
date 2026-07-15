@@ -7,6 +7,7 @@ package retrieve
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/karthikmeduri91/tfwhy/internal/hclmap"
@@ -24,7 +25,8 @@ type Node struct {
 
 // Context is what gets handed to the LLM.
 type Context struct {
-	Summary   string // one-line counts summary
+	Summary   string   // one-line counts summary
+	Warnings  []string // plan status warnings (incomplete, not applyable)
 	Nodes     []Node
 	Truncated int // findings dropped to fit the budget
 }
@@ -45,8 +47,18 @@ func compactValue(raw json.RawMessage) string {
 	return s
 }
 
+// RedactHCL masks the value of any credential-smelling attribute in an
+// HCL source block before it is shown or sent anywhere.
+var hclSecretLineRe = regexp.MustCompile(`(?m)^(\s*[A-Za-z0-9_]*(?i:password|passwd|secret|token|private_key|api_key|apikey|credential|client_secret|access_key|connection_string|user_data)[A-Za-z0-9_]*\s*=\s*).+$`)
+
+func RedactHCL(src string) string {
+	return hclSecretLineRe.ReplaceAllString(src, `${1}"(redacted)"`)
+}
+
 // diffChange renders a compact attribute-level diff for a change,
-// limited to attributes that actually changed.
+// limited to attributes that actually changed. Values flagged by
+// terraform's sensitivity masks — or with credential-smelling names —
+// are redacted, never rendered.
 func diffChange(c *tf.Change, keys []string) string {
 	if c == nil || len(keys) == 0 {
 		return ""
@@ -56,9 +68,14 @@ func diffChange(c *tf.Change, keys []string) string {
 	_ = json.Unmarshal(c.After, &after)
 	var unknown map[string]json.RawMessage
 	_ = json.Unmarshal(c.AfterUnknown, &unknown)
+	sensitive := c.SensitiveTopLevelKeys()
 
 	var sb strings.Builder
 	for _, k := range keys {
+		if sensitive[k] || tf.SecretLikeKey(k) {
+			fmt.Fprintf(&sb, "  %s: (sensitive value redacted)\n", k)
+			continue
+		}
 		bv, hasB := before[k]
 		av, hasA := after[k]
 		afterStr := "(known after apply)"
@@ -84,6 +101,7 @@ func Build(p *tf.Plan, findings []tf.Finding, idx *hclmap.Index, budgetBytes int
 	ctx := Context{
 		Summary: fmt.Sprintf("Plan: %d to create, %d to update, %d to replace, %d to destroy.",
 			counts[tf.ActionCreate], counts[tf.ActionUpdate], counts[tf.ActionReplace], counts[tf.ActionDelete]),
+		Warnings: p.StatusWarnings(),
 	}
 
 	// Index changes by address for diff lookup.
@@ -105,7 +123,7 @@ func Build(p *tf.Plan, findings []tf.Finding, idx *hclmap.Index, budgetBytes int
 		}
 		if idx != nil {
 			if blk, ok := idx.Lookup(f.Address); ok {
-				node.HCL = blk.Source
+				node.HCL = RedactHCL(blk.Source)
 				node.HCLFile = blk.File
 				node.HCLLine = blk.Line
 			}
@@ -129,7 +147,11 @@ func Build(p *tf.Plan, findings []tf.Finding, idx *hclmap.Index, budgetBytes int
 func (c Context) RenderPrompt() string {
 	var sb strings.Builder
 	sb.WriteString(c.Summary)
-	sb.WriteString("\n\n")
+	sb.WriteString("\n")
+	for _, w := range c.Warnings {
+		sb.WriteString("WARNING: " + w + "\n")
+	}
+	sb.WriteString("\n")
 	for i, n := range c.Nodes {
 		fmt.Fprintf(&sb, "### Change %d [%s] %s\n", i+1, n.Finding.Severity, n.Finding.Title)
 		if n.Finding.Detail != "" {

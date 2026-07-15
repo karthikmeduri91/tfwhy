@@ -66,10 +66,13 @@ func (r *Runner) ShowPlanJSON(planfile string) ([]byte, error) {
 }
 
 // PlanJSON creates a plan and returns its full JSON representation.
-// refreshOnly narrates drift instead of config changes.
+// refreshOnly narrates drift instead of config changes. State locking
+// stays ENABLED (a review tool must not plan against state that
+// another operation is mutating); lockTimeout, when non-empty, is
+// passed through as -lock-timeout.
 // It writes the plan to a temp file, converts via show -json, and
 // removes the temp file.
-func (r *Runner) PlanJSON(refreshOnly bool) ([]byte, error) {
+func (r *Runner) PlanJSON(refreshOnly bool, lockTimeout string) ([]byte, error) {
 	tmp, err := os.CreateTemp("", "tfwhy-*.tfplan")
 	if err != nil {
 		return nil, err
@@ -78,7 +81,10 @@ func (r *Runner) PlanJSON(refreshOnly bool) ([]byte, error) {
 	tmp.Close()
 	defer os.Remove(tmpPath)
 
-	args := []string{"plan", "-input=false", "-lock=false", "-out=" + tmpPath}
+	args := []string{"plan", "-input=false", "-out=" + tmpPath}
+	if lockTimeout != "" {
+		args = append(args, "-lock-timeout="+lockTimeout)
+	}
 	if refreshOnly {
 		args = append(args, "-refresh-only")
 	}

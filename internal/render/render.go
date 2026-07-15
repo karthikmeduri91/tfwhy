@@ -126,6 +126,11 @@ func (r *Renderer) Narrative(text string) {
 	fmt.Fprintln(r.Out)
 }
 
+// Warning prints a prominent plan-status warning line.
+func (r *Renderer) Warning(text string) {
+	fmt.Fprintf(r.Out, "%s %s\n\n", r.c(bgRed, "[WARNING]"), r.c(bold, text))
+}
+
 // Note prints a dim informational line.
 func (r *Renderer) Note(text string) {
 	fmt.Fprintln(r.Out, r.c(dim, text))

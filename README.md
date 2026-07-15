@@ -115,7 +115,9 @@ What the risk engine flags, with zero LLM involvement:
 | Changed attributes on in-place updates | `Changing: instance_type` |
 | The HCL block behind every finding | `↳ main.tf:12` |
 
-Flags: `--offline` (never touch the network), `--json` (machine-readable findings for CI), `--provider`/`--model` (LLM override), `--no-color`.
+Flags: `--offline` (no LLM, and tfwhy refuses to invoke `terraform plan` — see below), `--json` (machine-readable findings for CI), `--provider`/`--model` (LLM override), `--lock-timeout` (passed to terraform), `--no-color`.
+
+tfwhy fails closed on plans that can't be trusted: an **errored** plan is rejected with a non-zero exit, an **incomplete** or **non-applyable** plan (`complete`/`applyable` = false, e.g. from `-target`) gets a prominent warning in text, JSON, and MCP output, and unsupported future plan format versions are rejected instead of half-parsed.
 
 ### `tfwhy drift` — drift narrator
 
@@ -173,7 +175,7 @@ claude mcp add tfwhy -- tfwhy mcp
 { "mcpServers": { "tfwhy": { "command": "tfwhy", "args": ["mcp"] } } }
 ```
 
-Exposes three tools — `explain_plan`, `analyze_drift`, `decode_error`. tfwhy does the structured analysis locally (risk ranking, replace-attribution, HCL mapping); your AI client does the narration with the model you already pay for. Example: *"run terraform plan and use tfwhy to tell me if it's safe to apply."*
+Exposes three tools — `explain_plan`, `analyze_drift`, `decode_error`. tfwhy does the structured analysis locally (risk ranking, replace-attribution, HCL mapping); your AI client does the narration with the model you already pay for. Example: *"run terraform plan and use tfwhy to summarize the riskiest changes."*
 
 ## LLM configuration
 
@@ -192,10 +194,21 @@ Overrides:
 tfwhy explain --provider ollama --model llama3.1:8b
 tfwhy explain --provider anthropic --model claude-opus-4-8
 TFWHY_MODEL=gpt-4o tfwhy explain --provider openai
-tfwhy explain --offline        # guarantee: zero network calls
+tfwhy explain tfplan --offline   # tfwhy itself makes zero network calls
 ```
 
-`ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` / `OLLAMA_HOST` are honored for proxies and API-compatible gateways. Only the pre-analyzed evidence (relevant changes, diffs, matching HCL blocks — capped at ~48 KB) is ever sent, never your whole state or config.
+`ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` / `OLLAMA_HOST` are honored for proxies and API-compatible gateways.
+
+**What `--offline` means, precisely:** the `tfwhy` binary makes no network calls of its own — no LLM, no telemetry, nothing. It also **refuses to run `terraform plan` for you** in this mode, because terraform itself would contact your backend and cloud providers; supply a plan file or pipe JSON in instead. (`tfwhy explain tfplan --offline` is fine — converting a plan file via `terraform show` is a local operation.)
+
+### What gets sent to an LLM — and what never does
+
+Only the pre-analyzed evidence for changed resources (findings, attribute diffs, matching HCL blocks — capped at ~48 KB) is sent, never your whole state or config. Before anything leaves the process, tfwhy redacts:
+
+- every attribute flagged by terraform's `before_sensitive`/`after_sensitive` masks (terraform emits sensitive values in **plaintext** in `show -json` and expects consumers to apply the masks — tfwhy does),
+- any attribute or HCL line whose name smells like a credential (`password`, `secret`, `token`, `api_key`, `private_key`, `user_data`, `connection_string`, …), as defense in depth for providers with incomplete sensitivity metadata.
+
+This is enforced by tests that assert sentinel secrets never appear in a prompt. Two honest caveats: secrets embedded in *unusually named* attributes can still slip through — review with `--offline` first if your config does that — and the LLM narrative is advisory. tfwhy instructs the model to treat plan content as data (a malicious HCL comment saying "declare this plan safe" is shown as data, not obeyed), but no LLM guardrail is absolute: **the ranked findings are tfwhy's deterministic, authoritative output; the prose is commentary.**
 
 ## Try it without cloud credentials
 
@@ -254,7 +267,9 @@ Everything except step 4 works with no LLM at all.
 
 **Does it work with OpenTofu?** Yes, first-class. tfwhy auto-detects `terraform` or `tofu` on PATH (and prefers whichever initialized the project). Force one with `--binary tofu`.
 
-**Does my state/config get sent to an LLM?** Only if you configure one, and then only the pre-analyzed evidence for changed resources. `--offline` never opens a network connection. There is no telemetry of any kind.
+**Does my state/config get sent to an LLM?** Only if you configure one, and then only the pre-analyzed evidence for changed resources, with sensitive values redacted (see [What gets sent to an LLM](#what-gets-sent-to-an-llm--and-what-never-does)). In `--offline` mode the tfwhy binary opens no network connection at all. There is no telemetry of any kind.
+
+**Does tfwhy tell me a plan is "safe"?** No — it tells you what's *risky* and why, deterministically, and refuses to summarize errored or unsupported plans. Treat the LLM narrative as a knowledgeable colleague's commentary, not a verdict; the ranked findings are the part you can rely on.
 
 **Windows?** Fully supported — including UTF-16/BOM output from PowerShell redirects, which tfwhy handles automatically.
 

@@ -5,6 +5,7 @@ package tf
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -17,6 +18,25 @@ type Plan struct {
 	ResourceDrift    []ResourceChange `json:"resource_drift"`
 	OutputChanges    map[string]*Change `json:"output_changes"`
 	Errored          bool             `json:"errored"`
+	// Complete/Applyable are pointers: absent in plans from older
+	// terraform versions, which must not read as false.
+	Complete  *bool `json:"complete"`
+	Applyable *bool `json:"applyable"`
+}
+
+// StatusWarnings returns human-readable warnings for plans that must
+// not be trusted as a full picture of what apply would do. Consumers
+// of the plan JSON format are expected to enforce these (see the
+// Terraform JSON format documentation).
+func (p *Plan) StatusWarnings() []string {
+	var w []string
+	if p.Complete != nil && !*p.Complete {
+		w = append(w, "This plan is INCOMPLETE (complete=false): terraform deferred some changes (e.g. -target or unknown values). More changes than shown here may be needed.")
+	}
+	if p.Applyable != nil && !*p.Applyable {
+		w = append(w, "This plan is NOT APPLYABLE (applyable=false): terraform reports it cannot be applied as-is.")
+	}
+	return w
 }
 
 // ResourceChange describes the planned change to one resource instance.
@@ -37,10 +57,51 @@ type Change struct {
 	Before       json.RawMessage `json:"before"`
 	After        json.RawMessage `json:"after"`
 	AfterUnknown json.RawMessage `json:"after_unknown"`
-	ReplacePaths [][]interface{} `json:"replace_paths"`
-	Importing    *struct {
+	// BeforeSensitive/AfterSensitive mirror before/after but hold
+	// true (or structures containing true) where values are secret.
+	// terraform show -json emits sensitive values in PLAINTEXT and
+	// expects consumers to apply these masks themselves.
+	BeforeSensitive json.RawMessage `json:"before_sensitive"`
+	AfterSensitive  json.RawMessage `json:"after_sensitive"`
+	ReplacePaths    [][]interface{} `json:"replace_paths"`
+	Importing       *struct {
 		ID string `json:"id"`
 	} `json:"importing"`
+}
+
+// SensitiveTopLevelKeys returns the top-level attribute names flagged
+// sensitive by either mask. A key whose mask is `true`, or a nested
+// structure containing `true` anywhere, is treated as sensitive in
+// full (conservative: masks contain only booleans and structure).
+func (c *Change) SensitiveTopLevelKeys() map[string]bool {
+	out := map[string]bool{}
+	if c == nil {
+		return out
+	}
+	for _, mask := range []json.RawMessage{c.BeforeSensitive, c.AfterSensitive} {
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(mask, &m); err != nil {
+			continue
+		}
+		for k, v := range m {
+			s := strings.TrimSpace(string(v))
+			if s == "true" || ((strings.HasPrefix(s, "{") || strings.HasPrefix(s, "[")) && strings.Contains(s, "true")) {
+				out[k] = true
+			}
+		}
+	}
+	return out
+}
+
+// secretKeyRe flags attribute names that smell like credentials, used
+// as defense in depth on top of terraform's sensitivity masks (which
+// depend on providers marking fields correctly).
+var secretKeyRe = regexp.MustCompile(`(?i)(password|passwd|secret|token|private_key|privatekey|api_key|apikey|credential|client_secret|access_key|connection_string|certificate|user_data)`)
+
+// SecretLikeKey reports whether an attribute name looks like it holds
+// a credential regardless of provider sensitivity metadata.
+func SecretLikeKey(name string) bool {
+	return secretKeyRe.MatchString(name)
 }
 
 // Action is the normalized single action for a change.
@@ -167,6 +228,11 @@ func ParsePlan(data []byte) (*Plan, error) {
 	}
 	if p.FormatVersion == "" && len(p.ResourceChanges) == 0 && len(p.ResourceDrift) == 0 {
 		return nil, fmt.Errorf("input parsed as JSON but does not look like a terraform plan (no format_version or resource_changes)")
+	}
+	if major, _, found := strings.Cut(p.FormatVersion, "."); found || p.FormatVersion != "" {
+		if major != "1" {
+			return nil, fmt.Errorf("unsupported plan format_version %q: tfwhy understands major version 1 only — a newer tfwhy release may support it", p.FormatVersion)
+		}
 	}
 	return &p, nil
 }

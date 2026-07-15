@@ -3,6 +3,7 @@ package tf
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -81,17 +82,51 @@ func StatefulType(resourceType string) bool {
 	return false
 }
 
-// prodHints flag addresses/names that smell like production.
-var prodHints = []string{"prod", "production", "live", "prd"}
+// prodHints flag addresses/names that smell like production. Matched
+// against whole word segments, not substrings, so "product_catalog"
+// and "delivery_queue" do not read as production.
+var prodHints = map[string]bool{"prod": true, "production": true, "live": true, "prd": true}
+
+var segmentRe = regexp.MustCompile(`[a-z0-9]+`)
 
 func looksProd(address string) bool {
-	a := strings.ToLower(address)
-	for _, h := range prodHints {
-		if strings.Contains(a, h) {
+	for _, seg := range segmentRe.FindAllString(strings.ToLower(address), -1) {
+		if prodHints[seg] {
 			return true
 		}
 	}
 	return false
+}
+
+// updateEscalations inspects the changed attributes of an in-place
+// update for security- and safety-relevant transitions that deserve
+// more than INFO.
+func updateEscalations(c *Change, keys []string) []string {
+	var before, after map[string]json.RawMessage
+	_ = json.Unmarshal(c.Before, &before)
+	_ = json.Unmarshal(c.After, &after)
+	val := func(m map[string]json.RawMessage, k string) string {
+		return strings.TrimSpace(string(m[k]))
+	}
+	var reasons []string
+	for _, k := range keys {
+		lk := strings.ToLower(k)
+		b, a := val(before, k), val(after, k)
+		switch {
+		case strings.Contains(lk, "deletion_protection") && b == "true" && a == "false":
+			reasons = append(reasons, "deletion protection is being DISABLED")
+		case strings.Contains(lk, "force_destroy") && a == "true":
+			reasons = append(reasons, "force_destroy is being enabled (a later destroy will not be blocked by contents)")
+		case (strings.Contains(lk, "encrypt") || lk == "kms_key_id") && b == "true" && a == "false":
+			reasons = append(reasons, "encryption is being DISABLED")
+		case strings.Contains(lk, "publicly_accessible") && a == "true":
+			reasons = append(reasons, "the resource is being made PUBLICLY ACCESSIBLE")
+		case (strings.Contains(a, `"0.0.0.0/0"`) || strings.Contains(a, `"::/0"`)) &&
+			!(strings.Contains(b, `"0.0.0.0/0"`) || strings.Contains(b, `"::/0"`)):
+			reasons = append(reasons, fmt.Sprintf("%s now allows the whole internet (0.0.0.0/0 or ::/0)", k))
+		}
+	}
+	return reasons
 }
 
 // actionReasonText maps terraform action_reason values to plain English.
@@ -206,6 +241,10 @@ func Analyze(p *Plan) []Finding {
 			f.Title = fmt.Sprintf("%s will be updated in place", rc.Address)
 			if len(f.ChangedKeys) > 0 {
 				f.Detail = "Changing: " + strings.Join(f.ChangedKeys, ", ")
+			}
+			if reasons := updateEscalations(rc.Change, f.ChangedKeys); len(reasons) > 0 {
+				f.Severity = SeverityHigh
+				f.Title = fmt.Sprintf("%s will be updated — %s", rc.Address, strings.Join(reasons, "; "))
 			}
 		case ActionForget:
 			f.Severity = SeverityMedium
