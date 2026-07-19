@@ -12,14 +12,15 @@ func TestScrubSecrets(t *testing.T) {
 		leak  string // must not survive
 		keep  string // must survive
 	}{
-		{"aws access key", "Error: InvalidClientTokenId: key AKIAIOSFODNN7EXAMPLE rejected", "AKIAIOSFODNN7EXAMPLE", "InvalidClientTokenId"},
-		{"github token", "cloning https://x.com: auth ghp_abcdefghijklmnopqrstuvwxyz0123456789 failed", "ghp_abcdef", "cloning"},
-		{"password assignment", `Error: provider config invalid: password = "hunter2secret" rejected by server`, "hunter2secret", "provider config invalid"},
-		{"bearer", "request had header Bearer abcdef1234567890abcdef, retry", "abcdef1234567890abcdef", "retry"},
-		{"jwt", "token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJVadQssw5c expired", "SflKxwRJ", "expired"},
-		{"url credentials", "fetching https://admin:s3cr3tpw@registry.example.com/mod failed", "s3cr3tpw", "registry.example.com"},
-		{"pem key", "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----\nhandshake failed", "MIIEowIBAAKCAQEA", "handshake failed"},
-		{"slack token", "webhook auth xoxb-123456789012-abcdefghij failed", "xoxb-123456789012", "webhook"},
+		// All "secrets" below are fabricated test sentinels.
+		{"aws access key", "Error: InvalidClientTokenId: key AKIAIOSFODNN7EXAMPLE rejected", "AKIAIOSFODNN7EXAMPLE", "InvalidClientTokenId"}, // gitleaks:allow
+		{"github token", "cloning https://x.com: auth ghp_abcdefghijklmnopqrstuvwxyz0123456789 failed", "ghp_abcdef", "cloning"}, // gitleaks:allow
+		{"password assignment", `Error: provider config invalid: password = "hunter2secret" rejected by server`, "hunter2secret", "provider config invalid"}, // gitleaks:allow
+		{"bearer", "request had header Bearer abcdef1234567890abcdef, retry", "abcdef1234567890abcdef", "retry"}, // gitleaks:allow
+		{"jwt", "token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJVadQssw5c expired", "SflKxwRJ", "expired"}, // gitleaks:allow
+		{"url credentials", "fetching https://admin:s3cr3tpw@registry.example.com/mod failed", "s3cr3tpw", "registry.example.com"}, // gitleaks:allow
+		{"pem key", "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----\nhandshake failed", "MIIEowIBAAKCAQEA", "handshake failed"}, // gitleaks:allow
+		{"slack token", "webhook auth xoxb-123456789012-abcdefghij failed", "xoxb-123456789012", "webhook"}, // gitleaks:allow
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

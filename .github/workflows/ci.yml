@@ -37,7 +37,8 @@ jobs:
     steps:
       - uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f # v1
         with:
-          go-version-input: "1.24"
+          # govulncheck@latest requires go >= 1.25; our module (go 1.24) still builds
+          go-version-input: "1.25"
 
   gitleaks:
     runs-on: ubuntu-latest
