@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 	"time"
 )
@@ -130,6 +131,18 @@ func TestDetect(t *testing.T) {
 	if c.Model != "claude-sonnet-5" {
 		t.Errorf("default model = %s", c.Model)
 	}
+
+	// _FILE variant (docker-secrets / secret-manager convention).
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	keyFile := t.TempDir() + "/key"
+	if err := os.WriteFile(keyFile, []byte("sk-ant-from-file\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ANTHROPIC_API_KEY_FILE", keyFile)
+	if c := Detect("", ""); c.Provider != ProviderAnthropic || c.APIKey != "sk-ant-from-file" {
+		t.Errorf("_FILE key: provider=%s key=%q", c.Provider, c.APIKey)
+	}
+	t.Setenv("ANTHROPIC_API_KEY_FILE", "")
 
 	// Explicit flag beats env detection.
 	if c := Detect("openai", "gpt-4o"); c.Provider != ProviderOpenAI || c.Model != "gpt-4o" {

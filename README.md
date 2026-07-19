@@ -199,6 +199,18 @@ tfwhy explain tfplan --offline   # tfwhy itself makes zero network calls
 
 `ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` / `OLLAMA_HOST` are honored for proxies and API-compatible gateways.
 
+**Keeping your API key out of the environment:** `ANTHROPIC_API_KEY_FILE` / `OPENAI_API_KEY_FILE` read the key from a file (docker-secrets convention), so any secret manager works without the key touching your shell history or process environment listings:
+
+```sh
+# pass (GPG-backed)
+ANTHROPIC_API_KEY=$(pass show anthropic/api-key) tfwhy explain tfplan
+
+# sops + age, Vault agent, Infisical, Kubernetes secrets — anything that
+# can materialize a file:
+sops -d secrets.enc.yaml | yq .anthropic_key > /run/user/1000/ak
+ANTHROPIC_API_KEY_FILE=/run/user/1000/ak tfwhy explain tfplan
+```
+
 **What `--offline` means, precisely:** the `tfwhy` binary makes no network calls of its own — no LLM, no telemetry, nothing. It also **refuses to run `terraform plan` for you** in this mode, because terraform itself would contact your backend and cloud providers; supply a plan file or pipe JSON in instead. (`tfwhy explain tfplan --offline` is fine — converting a plan file via `terraform show` is a local operation.)
 
 ### What gets sent to an LLM — and what never does

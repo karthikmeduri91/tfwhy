@@ -209,7 +209,7 @@ func handleToolCall(params json.RawMessage) (map[string]any, *rpcError) {
 			return toolError("error_text is empty"), nil
 		}
 		matches := decode.Decode(call.Arguments.ErrorText)
-		diagnostics := decode.ExtractDiagnostics(call.Arguments.ErrorText)
+		diagnostics := decode.ScrubSecrets(decode.ExtractDiagnostics(call.Arguments.ErrorText))
 		var sb strings.Builder
 		if len(matches) == 0 {
 			sb.WriteString("No known error signature matched. Extracted diagnostics for analysis:\n\n")

@@ -48,7 +48,10 @@ With an LLM configured, tfwhy also explains errors it has never seen.`,
 			return fmt.Errorf("empty input")
 		}
 
-		diagnostics := decode.ExtractDiagnostics(string(data))
+		// Scrub credential material before the diagnostics can reach a
+		// terminal transcript or an LLM: terraform errors sometimes echo
+		// the very secret that caused them.
+		diagnostics := decode.ScrubSecrets(decode.ExtractDiagnostics(string(data)))
 		matches := decode.Decode(string(data))
 
 		r := render.New(flagNoColor)

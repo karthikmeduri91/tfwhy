@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/karthikmeduri91/tfwhy/internal/decode"
 	"github.com/karthikmeduri91/tfwhy/internal/hclmap"
 	"github.com/karthikmeduri91/tfwhy/internal/llm"
 	"github.com/karthikmeduri91/tfwhy/internal/render"
@@ -165,7 +166,9 @@ func explainPlan(plan *tf.Plan, driftMode bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
 	fmt.Fprintf(os.Stderr, "tfwhy: asking %s (%s)...\n", client.Provider, client.Model)
-	user := "<plan_evidence>\n" + rctx.RenderPrompt() + "\n</plan_evidence>"
+	// Mask-based redaction already ran; ScrubSecrets is the free-form
+	// last line of defense before anything leaves the process.
+	user := "<plan_evidence>\n" + decode.ScrubSecrets(rctx.RenderPrompt()) + "\n</plan_evidence>"
 	answer, err := client.Complete(ctx, system, user)
 	if err != nil {
 		r.Note("LLM call failed: " + err.Error())

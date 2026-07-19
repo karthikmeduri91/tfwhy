@@ -53,13 +53,13 @@ func Detect(providerFlag, modelFlag string) *Client {
 		c.Model = modelFlag
 		switch p {
 		case ProviderAnthropic:
-			c.APIKey = os.Getenv("ANTHROPIC_API_KEY")
+			c.APIKey = keyFromEnv("ANTHROPIC_API_KEY")
 			c.BaseURL = envOr("ANTHROPIC_BASE_URL", "https://api.anthropic.com")
 			if c.Model == "" {
 				c.Model = envOr("TFWHY_MODEL", defaultAnthropicModel)
 			}
 		case ProviderOpenAI:
-			c.APIKey = os.Getenv("OPENAI_API_KEY")
+			c.APIKey = keyFromEnv("OPENAI_API_KEY")
 			c.BaseURL = envOr("OPENAI_BASE_URL", "https://api.openai.com")
 			if c.Model == "" {
 				c.Model = envOr("TFWHY_MODEL", defaultOpenAIModel)
@@ -88,10 +88,10 @@ func Detect(providerFlag, modelFlag string) *Client {
 		return c
 	}
 
-	if os.Getenv("ANTHROPIC_API_KEY") != "" {
+	if keyFromEnv("ANTHROPIC_API_KEY") != "" {
 		return pick(ProviderAnthropic)
 	}
-	if os.Getenv("OPENAI_API_KEY") != "" {
+	if keyFromEnv("OPENAI_API_KEY") != "" {
 		return pick(ProviderOpenAI)
 	}
 	if ollamaReachable(envOr("OLLAMA_HOST", "http://localhost:11434")) {
@@ -106,6 +106,23 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// keyFromEnv reads NAME, falling back to a file named by NAME_FILE —
+// the docker-secrets convention, so any secret manager that can
+// materialize a file or tmpfs mount (pass, sops+age, Vault agent,
+// Infisical, Kubernetes secrets) works without the key ever sitting in
+// the environment or shell history.
+func keyFromEnv(name string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	if path := os.Getenv(name + "_FILE"); path != "" {
+		if data, err := os.ReadFile(path); err == nil {
+			return strings.TrimSpace(string(data))
+		}
+	}
+	return ""
 }
 
 func ollamaReachable(host string) bool {

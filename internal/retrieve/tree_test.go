@@ -97,8 +97,8 @@ func TestSecretLikeKeyRedactedWithoutMask(t *testing.T) {
 		Address: "helm_release.app", Mode: "managed", Type: "helm_release",
 		Change: &tf.Change{
 			Actions: []string{"update"},
-			Before:  json.RawMessage(`{"api_key":"UNMASKED_SECRET_789"}`),
-			After:   json.RawMessage(`{"api_key":"UNMASKED_SECRET_000"}`),
+			Before:  json.RawMessage(`{"api_key":"UNMASKED_SECRET_789"}`), // gitleaks:allow — deliberate test sentinel
+			After:   json.RawMessage(`{"api_key":"UNMASKED_SECRET_000"}`), // gitleaks:allow — deliberate test sentinel
 		},
 	}}}
 	prompt := Build(p, tf.Analyze(p), nil, 64*1024).RenderPrompt()
