@@ -4,7 +4,7 @@ go 1.24
 
 require (
 	github.com/hashicorp/hcl/v2 v2.24.0
-	github.com/spf13/cobra v1.10.1
+	github.com/spf13/cobra v1.10.2
 )
 
 require (
